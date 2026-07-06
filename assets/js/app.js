@@ -1,3 +1,32 @@
+// ── TOKENS DE ACCESO ─────────────────────────────────────────────────────────
+// Cada token mapea a un cliente. comunas:null = acceso total (modo demo).
+// comunas: array de {region, provincia, comuna} para acceso restringido.
+//
+// NOTA: esto es seguridad de demo (client-side). Para producción usar backend.
+
+const ACCESS_TOKENS = {
+  'demo': {
+    nombre: 'Modo Demo',
+    comunas: null
+  },
+  'curepto24': {
+    nombre: 'Municipalidad de Curepto',
+    comunas: [{ region: 'Maule', provincia: 'Talca', comuna: 'Curepto' }]
+  },
+  'copiapo24': {
+    nombre: 'Municipalidad de Copiapó',
+    comunas: [{ region: 'Atacama', provincia: 'Copiapó', comuna: 'Copiapó' }]
+  },
+  'concepcion24': {
+    nombre: 'Municipalidad de Concepción',
+    comunas: [{ region: 'Biobío', provincia: 'Concepción', comuna: 'Concepción' }]
+  },
+  'temuco24': {
+    nombre: 'Municipalidad de Temuco',
+    comunas: [{ region: 'La Araucanía', provincia: 'Cautín', comuna: 'Temuco' }]
+  },
+};
+
 // ── CONSTANTS ──────────────────────────────────────────────────────────────
 
 // Tipo de vegetación → riesgo de combustibilidad
@@ -122,20 +151,90 @@ L.control.layers({
 
 // ── ADMIN DATA ───────────────────────────────────────────────────────────────
 
-async function loadAdminData() {
+async function loadAdminData(access) {
   try {
     const res = await fetch('data/chile.json');
     chileData = await res.json();
+
+    // Si el acceso es restringido, filtrar la jerarquía
+    const data = access.comunas ? filterChileData(chileData, access.comunas) : chileData;
+
     const sel = document.getElementById('regSelect');
-    chileData.regiones.forEach(r => {
+    data.regiones.forEach(r => {
       const opt = document.createElement('option');
       opt.value = r.nombre;
       opt.textContent = `${r.numero} — ${r.nombre}`;
       sel.appendChild(opt);
     });
+
+    // Si solo hay una comuna permitida, auto-seleccionarla
+    if (access.comunas?.length === 1) {
+      autoSelectComuna(access.comunas[0], data);
+    }
   } catch (e) {
     setStatus('Error al cargar datos administrativos', 'error');
   }
+}
+
+function filterChileData(data, allowed) {
+  const set = new Set(allowed.map(a => `${a.region}|${a.provincia}|${a.comuna}`));
+  return {
+    regiones: data.regiones
+      .map(r => ({
+        ...r,
+        provincias: r.provincias
+          .map(p => ({
+            ...p,
+            comunas: p.comunas.filter(c => set.has(`${r.nombre}|${p.nombre}|${c}`))
+          }))
+          .filter(p => p.comunas.length > 0)
+      }))
+      .filter(r => r.provincias.length > 0)
+  };
+}
+
+function autoSelectComuna(entry, data) {
+  const regSel  = document.getElementById('regSelect');
+  const provSel = document.getElementById('provSelect');
+  const comSel  = document.getElementById('comunaSelect');
+
+  // Poblar y seleccionar región
+  regSel.value = entry.region;
+  const region = data.regiones.find(r => r.nombre === entry.region);
+  if (!region) return;
+
+  provSel.innerHTML = '<option value="">— Selecciona provincia —</option>';
+  region.provincias.forEach(p => {
+    const opt = document.createElement('option');
+    opt.value = p.nombre; opt.textContent = p.nombre;
+    provSel.appendChild(opt);
+  });
+
+  // Seleccionar provincia
+  provSel.value = entry.provincia;
+  const prov = region.provincias.find(p => p.nombre === entry.provincia);
+  if (!prov) return;
+
+  comSel.innerHTML = '<option value="">— Selecciona comuna —</option>';
+  prov.comunas.forEach(c => {
+    const opt = document.createElement('option');
+    opt.value = c; opt.textContent = c;
+    comSel.appendChild(opt);
+  });
+
+  // Seleccionar comuna y bloquear dropdowns
+  comSel.value  = entry.comuna;
+  currentComuna = entry.comuna;
+  [regSel, provSel, comSel].forEach(s => {
+    s.disabled = true;
+    s.style.opacity = '0.6';
+    s.title = 'Acceso configurado por token';
+  });
+
+  provSel.disabled = false; // habilitar para el change listener que ya no se usa
+  provSel.disabled = true;
+
+  geocodeAndLoad(entry.comuna, entry.region);
 }
 
 // ── DROPDOWN CASCADA ─────────────────────────────────────────────────────────
@@ -742,6 +841,48 @@ document.getElementById('toggleSidebar').addEventListener('click', () => {
   document.getElementById('sidebar').classList.toggle('active');
 });
 
-// ── INIT ──────────────────────────────────────────────────────────────────────
+// ── TOKEN + INIT ──────────────────────────────────────────────────────────────
 
-loadAdminData();
+function validateAndStart(token) {
+  const access = ACCESS_TOKENS[token?.trim().toLowerCase()];
+  if (!access) return false;
+
+  // Guardar en URL para que puedan hacer bookmark
+  const params = new URLSearchParams(window.location.search);
+  params.set('token', token.trim().toLowerCase());
+  window.history.replaceState({}, '', '?' + params.toString());
+
+  // Mostrar badge del cliente en el sidebar
+  const badge = document.getElementById('clientBadge');
+  badge.textContent = access.nombre;
+  badge.style.display = 'inline-block';
+
+  // Ocultar pantalla de bloqueo
+  document.getElementById('lockScreen').classList.add('hidden');
+
+  // Cargar datos con el filtro de acceso
+  loadAdminData(access);
+  return true;
+}
+
+// Botón de acceso
+document.getElementById('tokenBtn').addEventListener('click', () => {
+  const val = document.getElementById('tokenInput').value;
+  const ok  = validateAndStart(val);
+  if (!ok) {
+    const input = document.getElementById('tokenInput');
+    input.classList.add('error');
+    document.getElementById('lockError').textContent = 'Código incorrecto. Verifica e intenta de nuevo.';
+    setTimeout(() => input.classList.remove('error'), 400);
+  }
+});
+
+document.getElementById('tokenInput').addEventListener('keydown', e => {
+  if (e.key === 'Enter') document.getElementById('tokenBtn').click();
+});
+
+// Leer token desde URL al cargar
+const urlToken = new URLSearchParams(window.location.search).get('token');
+if (!validateAndStart(urlToken)) {
+  document.getElementById('lockScreen').style.display = 'flex'; // mostrar pantalla
+}

@@ -16,6 +16,7 @@
     <div class="sidebar-header">
       <div class="header-title">🔥 Riesgo de Incendio</div>
       <div class="header-sub">Análisis forestal y urbano · Chile</div>
+      <div id="clientBadge" class="client-badge" style="display:none"></div>
     </div>
 
     <!-- Toggle de modo -->
@@ -91,6 +92,19 @@
 
   <div id="legend" style="display:none">
     <!-- contenido dinámico según modo -->
+  </div>
+
+  <!-- Pantalla de acceso -->
+  <div id="lockScreen">
+    <div class="lock-box">
+      <div class="lock-icon">🔥</div>
+      <h2>Riesgo de Incendio</h2>
+      <p>Plataforma de acceso restringido.<br>Ingresa el código entregado por tu municipalidad.</p>
+      <input id="tokenInput" class="lock-input" type="text" placeholder="Código de acceso" autocomplete="off" />
+      <button id="tokenBtn" class="lock-btn">Acceder</button>
+      <div id="lockError" class="lock-error"></div>
+      <div class="lock-footer">¿No tienes acceso? <a href="mailto:contacto@example.com">Solicitar demo</a></div>
+    </div>
   </div>
 
   <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
