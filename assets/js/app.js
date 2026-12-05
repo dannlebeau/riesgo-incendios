@@ -113,10 +113,16 @@ let urbanStationLayer = null;
 
 // ── MAP + PANES ──────────────────────────────────────────────────────────────
 
-const cartoLight = L.tileLayer(
-  'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-  { attribution: '© OpenStreetMap © CARTO', maxZoom: 19 }
-);
+// CARTO ahora exige API key (cada tesela dice "API KEY REQUIRED"); los mapas
+// base Canvas de Esri no. Cada uno es base + rótulos; Esri sirve hasta el zoom 16.
+const ESRI_CANVAS = 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas';
+const mapaEsri = (estilo) => L.layerGroup([
+  L.tileLayer(`${ESRI_CANVAS}/World_${estilo}_Base/MapServer/tile/{z}/{y}/{x}`,
+    { attribution: '© Esri, HERE, Garmin, © OpenStreetMap', maxZoom: 19, maxNativeZoom: 16 }),
+  L.tileLayer(`${ESRI_CANVAS}/World_${estilo}_Reference/MapServer/tile/{z}/{y}/{x}`,
+    { maxZoom: 19, maxNativeZoom: 16 })
+]);
+const mapaClaro = mapaEsri('Light_Gray');
 const osmLayer = L.tileLayer(
   'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   { attribution: '© OpenStreetMap contributors', maxZoom: 19 }
@@ -125,15 +131,12 @@ const satellite = L.tileLayer(
   'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
   { attribution: '© Esri', maxZoom: 18 }
 );
-const cartoDark = L.tileLayer(
-  'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-  { attribution: '© OpenStreetMap © CARTO', maxZoom: 19 }
-);
+const mapaOscuro = mapaEsri('Dark_Gray');
 
 const map = L.map('map', {
   center: [-35.5, -71.0],
   zoom: 6,
-  layers: [cartoLight]
+  layers: [mapaClaro]
 });
 
 map.createPane('veg');      map.getPane('veg').style.zIndex      = 380;
@@ -143,10 +146,10 @@ map.createPane('hydrants'); map.getPane('hydrants').style.zIndex = 460;
 map.createPane('stations'); map.getPane('stations').style.zIndex = 490;
 
 L.control.layers({
-  '☀️ Mapa claro':    cartoLight,
+  '☀️ Mapa claro':    mapaClaro,
   '🗺 OpenStreetMap': osmLayer,
   '🛰 Satélite':      satellite,
-  '🌙 Mapa oscuro':   cartoDark
+  '🌙 Mapa oscuro':   mapaOscuro
 }, null, { position: 'topright', collapsed: true }).addTo(map);
 
 // ── ADMIN DATA ───────────────────────────────────────────────────────────────
